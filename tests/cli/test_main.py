@@ -41,6 +41,7 @@ def test_missing_sources_exits_with_code_1(
 
 def test_api_url_is_used_as_a_source(
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     class Client(httpx.Client):
         def __init__(self) -> None:
@@ -82,3 +83,4 @@ def test_api_url_is_used_as_a_source(
     assert isinstance(sources[0], ApiSource)
     assert sources[0].name == "api"
     assert client.closed_by_cli
+    assert "Written to database: 0" in capsys.readouterr().out

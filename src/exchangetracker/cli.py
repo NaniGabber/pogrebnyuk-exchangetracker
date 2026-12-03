@@ -61,11 +61,6 @@ def run_with_storage(
 
         session.commit()
 
-        logger.info(
-            "written to database: %d",
-            stats.inserted,
-        )
-
         for asset, total in repo.top_assets(3):
             logger.info("%s: %d", asset, total)
 
@@ -193,6 +188,8 @@ def main() -> None:
     finally:
         if api_client is not None:
             api_client.close()
+
+    print(f"Written to database: {stats.inserted}")
 
     if args.common:
         for asset, count in stats.by_asset.most_common():
