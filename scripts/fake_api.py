@@ -80,7 +80,7 @@ def _check_unique(items: list[dict[str, Any]]) -> None:
     keys = {(item["asset"], item["type"], item["date"]) for item in items}
     if len(keys) != len(items):
         raise RuntimeError(
-            f"набір містить дублікати: {len(items)} записів, " f"{len(keys)} унікальних ключів"
+            f"набір містить дублікати: {len(items)} записів, {len(keys)} унікальних ключів"
         )
 
 
@@ -141,7 +141,7 @@ class FakeApiHandler(BaseHTTPRequestHandler):
 
     def log_error(self, format: str, *args: Any) -> None:
         if not self.quiet:
-            sys.stderr.write(f"{time.strftime('%H:%M:%S')}  " f"{format % args}\n")
+            sys.stderr.write(f"{time.strftime('%H:%M:%S')}  {format % args}\n")
             sys.stderr.flush()
 
     def setup(self) -> None:
@@ -328,19 +328,19 @@ def main(argv: list[str] | None = None) -> int:
         "--port",
         type=int,
         default=DEFAULT_PORT,
-        help=f"порт (усталено {DEFAULT_PORT}); " f"0 — обере система",
+        help=f"порт (усталено {DEFAULT_PORT}); 0 — обере система",
     )
     parser.add_argument(
         "--count",
         type=int,
         default=DEFAULT_COUNT,
-        help=f"скільки курсів у наборі " f"(усталено {DEFAULT_COUNT})",
+        help=f"скільки курсів у наборі (усталено {DEFAULT_COUNT})",
     )
     parser.add_argument(
         "--slow",
         type=float,
         default=DEFAULT_SLOW,
-        help=f"затримка маршруту /slow у секундах " f"(усталено {DEFAULT_SLOW:g})",
+        help=f"затримка маршруту /slow у секундах (усталено {DEFAULT_SLOW:g})",
     )
     parser.add_argument("--quiet", action="store_true", help="не друкувати кожен запит")
     args = parser.parse_args(argv)
