@@ -1,12 +1,12 @@
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-import time
-from typing import Callable, Mapping
 
 import httpx
 
-from dataclasses import dataclass
-
+from ..errors import SourceError
 
 RETRYABLE_STATUS: frozenset[int] = frozenset(
     {
@@ -24,7 +24,7 @@ RETRYABLE_STATUS: frozenset[int] = frozenset(
 @dataclass(frozen=True)
 class RetryPolicy:
     attempts: int
-    base_delay: float = 1.0
+    base_delay: float = 0.5
     max_delay: float = 60.0
 
     def delay(self, attempt: int) -> float:
@@ -32,12 +32,6 @@ class RetryPolicy:
             self.base_delay * (2 ** (attempt - 1)),
             self.max_delay,
         )
-
-
-class SourceError(Exception):
-    """Помилка отримання даних із зовнішнього джерела."""
-
-    pass
 
 
 def retry_after(
@@ -54,11 +48,13 @@ def retry_after(
 
     try:
         retry_time = parsedate_to_datetime(value)
+        if retry_time.tzinfo is None:
+            retry_time = retry_time.replace(tzinfo=UTC)
         delay = (retry_time - datetime.now(UTC)).total_seconds()
 
         return min(max(0.0, delay), max_delay)
 
-    except (ValueError, TypeError):
+    except (OverflowError, TypeError, ValueError):
         return None
 
 
@@ -69,14 +65,15 @@ def get_with_retries(
     params: Mapping[str, str | int] | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> httpx.Response:
-    last_error: Exception | None = None
+    first_error: httpx.TransportError | None = None
 
     for attempt in range(1, policy.attempts + 1):
         try:
             response = client.get(url, params=params)
 
         except httpx.TransportError as exc:
-            last_error = exc
+            if first_error is None:
+                first_error = exc
 
             if attempt == policy.attempts:
                 break
@@ -93,6 +90,7 @@ def get_with_retries(
         if attempt == policy.attempts:
             break
 
-        sleep(retry_after(response, policy.max_delay) or policy.delay(attempt))
+        server_delay = retry_after(response, policy.max_delay)
+        sleep(server_delay if server_delay is not None else policy.delay(attempt))
 
-    raise SourceError(f"{url}: вичерпано {policy.attempts} спроб") from last_error
+    raise SourceError(f"{url}: вичерпано {policy.attempts} спроб") from first_error
