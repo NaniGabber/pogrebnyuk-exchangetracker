@@ -113,6 +113,19 @@ def test_duplicate_inside_batch(
     assert repo.count() == 1
 
 
+def test_reingesting_batch_does_not_insert_existing_rates(
+    session: Session,
+) -> None:
+    repo = SqlExchangeRateRepository(session)
+    rates = [
+        make_rate(asset=f"ASSET-{index:03d}", day=1, rate=float(index + 1)) for index in range(250)
+    ]
+
+    assert repo.add_many(rates) == 250
+    assert repo.add_many(rates) == 0
+    assert repo.count() == 250
+
+
 def test_same_date_different_assets(
     session: Session,
 ) -> None:

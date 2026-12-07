@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     data_path: str = "data/large.jsonl"
     log_level: str = "INFO"
     batch_size: int = 500
+    api_base_url: str = ""
     api_token: str = ""
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/exchangetracker"
 

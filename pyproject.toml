@@ -9,6 +9,7 @@ dependencies = [
     "tabulate==0.10.0",
     "logger==1.4",
     "psycopg[binary]",
+    "httpx"
 ]
 
 [project.optional-dependencies]

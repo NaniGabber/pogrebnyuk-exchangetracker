@@ -4,8 +4,6 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 
-from tabulate import tabulate
-
 from exchangetracker.storage.db import (
     make_engine,
     make_session_factory,
@@ -15,18 +13,12 @@ from exchangetracker.storage.repository import (
     SqlExchangeRateRepository,
 )
 
-from .config import Settings
+from .config import Settings, mask
 from .errors import ExchangeTrackerError, SourceError
 from .logging_setup import setup
-from .services.market_data import (
-    convert_usd_to_uah,
-    get_currency_rates_privat,
-    get_currency_rates_yahoo,
-    get_metal_prices_usd,
-    get_usd_uah,
-)
 from .services.pipeline import Pipeline, PipelineStats
 from .services.ports import Source
+from .sources.api import ApiSource, make_client
 from .sources.csv_file import CsvSource
 from .sources.jsonl import JsonlSource
 
@@ -69,11 +61,6 @@ def run_with_storage(
 
         session.commit()
 
-        logger.info(
-            "written to database: %d",
-            stats.inserted,
-        )
-
         for asset, total in repo.top_assets(3):
             logger.info("%s: %d", asset, total)
 
@@ -102,68 +89,6 @@ def build_source(path: Path) -> Source:
     return factory(path)
 
 
-def show_privat_rates(rates: list[dict]) -> None:
-    table = [
-        [
-            row["ccy"],
-            row["base_ccy"],
-            row["buy"],
-            row["sale"],
-        ]
-        for row in rates
-    ]
-
-    print(
-        tabulate(
-            table,
-            headers=["Валюта", "База", "Купівля", "Продаж"],
-            tablefmt="grid",
-        )
-    )
-
-
-def show_yahoo_rates(
-    rates: dict[str, float],
-    usd_uah: float,
-) -> None:
-    print("\nКурси валют (Yahoo Finance → UAH):")
-
-    table = [
-        [
-            currency,
-            f"{rate:.4f}",
-            f"{rate * usd_uah:.2f}",
-        ]
-        for currency, rate in rates.items()
-    ]
-
-    print(
-        tabulate(
-            table,
-            headers=["Валюта", "До USD", "Еквівалент у UAH"],
-            tablefmt="grid",
-        )
-    )
-
-
-def show_metals(
-    prices_usd: dict[str, float],
-    prices_uah: dict[str, float],
-) -> None:
-    print("\nКотирування металів:")
-
-    table = [
-        [
-            metal,
-            f"{usd_price:.2f}",
-            f"{prices_uah[metal]:.2f}",
-        ]
-        for metal, usd_price in prices_usd.items()
-    ]
-
-    print(tabulate(table, headers=["Метал", "USD", "UAH"], tablefmt="grid"))
-
-
 def main() -> None:
     settings = Settings()
 
@@ -174,6 +99,11 @@ def main() -> None:
         type=Path,
         nargs="*",
         help="файли з даними",
+    )
+
+    parser.add_argument(
+        "--api-url",
+        help="базова URL-адреса API курсів",
     )
 
     parser.add_argument(
@@ -232,47 +162,41 @@ def main() -> None:
         erase_database(settings.database_url)
         return
 
-    if args.paths:
-        try:
-            sources = [build_source(path) for path in args.paths]
-
-            stats = run_with_storage(
-                sources=sources,
-                database_url=settings.database_url,
+    api_client = None
+    try:
+        sources: list[Source] = [build_source(path) for path in args.paths]
+        base_url = args.api_url or settings.api_base_url
+        if base_url:
+            logger.info(
+                "джерело API: %s (токен %s)",
+                base_url,
+                mask(settings.api_token),
             )
+            api_client = make_client(base_url, settings.api_token)
+            sources.append(ApiSource(api_client))
 
-        except ExchangeTrackerError as exc:
-            logger.error("%s", exc)
-            raise SystemExit(1) from exc
+        if not sources:
+            raise SourceError("не вказано жодного джерела: файл або --api-url")
 
-        if args.common:
-            for asset, count in stats.by_asset.most_common():
-                print(f"{asset}: {count}")
+        stats = run_with_storage(
+            sources=sources,
+            database_url=settings.database_url,
+        )
+    except ExchangeTrackerError as exc:
+        logger.error("%s", exc)
+        raise SystemExit(1) from exc
+    finally:
+        if api_client is not None:
+            api_client.close()
 
-        if args.stats:
-            read_stats(stats)
+    print(f"Written to database: {stats.inserted}")
 
-        return
+    if args.common:
+        for asset, count in stats.by_asset.most_common():
+            print(f"{asset}: {count}")
 
-    usd_uah = get_usd_uah()
-
-    privat_rates = get_currency_rates_privat()
-
-    yahoo_rates = get_currency_rates_yahoo(
-        "USD",
-        ["EUR", "GBP", "JPY"],
-    )
-
-    metals_usd = get_metal_prices_usd()
-
-    metals_uah = convert_usd_to_uah(
-        metals_usd,
-        usd_uah,
-    )
-
-    show_privat_rates(privat_rates)
-    show_yahoo_rates(yahoo_rates, usd_uah)
-    show_metals(metals_usd, metals_uah)
+    if args.stats:
+        read_stats(stats)
 
 
 if __name__ == "__main__":
