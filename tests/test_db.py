@@ -1,20 +1,23 @@
-from concurrent.futures import ThreadPoolExecutor
-
+import pytest
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import SQLAlchemyError
 
+from exchangetracker.config import settings
 from exchangetracker.storage.db import make_engine
 
 
-def test_sqlite_connection_can_be_used_from_another_thread() -> None:
-    engine = make_engine("sqlite://")
+def test_postgresql_is_available() -> None:
+    assert make_url(settings.database_url).get_backend_name() == "postgresql"
+    engine = make_engine(settings.database_url)
 
     try:
-        with engine.connect() as connection, ThreadPoolExecutor(max_workers=1) as executor:
-            result = executor.submit(
-                connection.scalar,
-                text("SELECT 1"),
-            ).result()
-
-        assert result == 1
+        with engine.connect() as connection:
+            assert connection.scalar(text("SELECT 1")) == 1
+    except SQLAlchemyError as exc:
+        pytest.fail(
+            f"PostgreSQL is unavailable ({type(exc).__name__}).",
+            pytrace=False,
+        )
     finally:
         engine.dispose()

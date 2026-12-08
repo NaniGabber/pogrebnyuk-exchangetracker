@@ -10,6 +10,6 @@ from exchangetracker.storage.models import Base
 @lru_cache(maxsize=1)
 def get_engine() -> Engine:
     """Двигун бази – один на процес: він тримає пул зʼєднань."""
-    engine = make_engine(settings.db_path)
+    engine = make_engine(settings.database_url)
     Base.metadata.create_all(engine)
     return engine

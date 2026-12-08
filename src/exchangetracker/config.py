@@ -9,7 +9,6 @@ class Settings(BaseSettings):
     batch_size: int = 500
     api_base_url: str = ""
     api_token: str = ""
-    db_path: str = "sqlite:///./exchangetracker.db"
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/exchangetracker"
 
 
