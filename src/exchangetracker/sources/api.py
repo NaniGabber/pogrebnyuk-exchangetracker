@@ -60,7 +60,7 @@ class ApiSource:
                 payload: Any = response.json()
             except ValueError as exc:
                 raise SourceError(
-                    f"{self._client.base_url}{self._endpoint}: " "некоректна JSON-відповідь"
+                    f"{self._client.base_url}{self._endpoint}: некоректна JSON-відповідь"
                 ) from exc
 
             if isinstance(payload, list):
@@ -71,7 +71,7 @@ class ApiSource:
                 has_more = bool(items)
             else:
                 raise SourceError(
-                    f"{self._client.base_url}{self._endpoint}: " "неочікувана структура відповіді"
+                    f"{self._client.base_url}{self._endpoint}: неочікувана структура відповіді"
                 )
 
             yield from items
@@ -85,7 +85,7 @@ class ApiSource:
         for item in payload:
             if not isinstance(item, dict):
                 raise SourceError(
-                    f"{self._client.base_url}{self._endpoint}: " "неочікувана структура відповіді"
+                    f"{self._client.base_url}{self._endpoint}: неочікувана структура відповіді"
                 )
             items.append(item)
         return items
