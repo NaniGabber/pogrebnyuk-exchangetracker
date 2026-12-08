@@ -1,11 +1,11 @@
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import Engine
 
 from exchangetracker.api.deps import get_engine
-from exchangetracker.api.schemas import ExchangeRateOut
+from exchangetracker.api.schemas import ExchangeRateCreate, ExchangeRateOut
 from exchangetracker.storage.db import make_session_factory
 from exchangetracker.storage.repository import SqlExchangeRateRepository
 
@@ -19,10 +19,33 @@ def get_repository(
 ) -> Iterator[SqlExchangeRateRepository]:
     session_factory = make_session_factory(engine)
     with session_factory() as session:
-        yield SqlExchangeRateRepository(session)
+        try:
+            yield SqlExchangeRateRepository(session)
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
 
 
-@router.get("/rates", response_model=list[ExchangeRateOut])
+@router.post(
+    "/rates",
+    response_model=ExchangeRateOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_rate(
+    rate: ExchangeRateCreate,
+    repository: Annotated[SqlExchangeRateRepository, Depends(get_repository)],
+) -> ExchangeRateOut:
+    record = rate.to_domain()
+    if repository.add_many([record]) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An exchange rate for this asset, type, and date already exists.",
+        )
+    return ExchangeRateOut.of(record)
+
+
+@router.get("/search", response_model=list[ExchangeRateOut])
 def search_rates(
     repository: Annotated[SqlExchangeRateRepository, Depends(get_repository)],
     asset: str | None = None,
