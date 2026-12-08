@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from email.utils import format_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 
 import httpx
 import pytest
@@ -150,29 +150,31 @@ def test_backoff_grows_exponentially_and_is_capped() -> None:
     ("retry_value", "expected"),
     [
         ("7", 7.0),
-        (
-            format_datetime(
-                datetime.now(UTC) + timedelta(seconds=120),
-                usegmt=True,
-            ),
-            120.0,
-        ),
+        (None, 120.0),
     ],
 )
 def test_retry_after_seconds_and_http_date(
-    retry_value: str,
+    retry_value: str | None,
     expected: float,
 ) -> None:
     waits: list[float] = []
+    http_date_headers: list[str] = []
     calls = 0
 
     def handle(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
         if calls == 1:
+            value = retry_value
+            if value is None:
+                value = format_datetime(
+                    datetime.now(UTC) + timedelta(seconds=120),
+                    usegmt=True,
+                )
+                http_date_headers.append(value)
             return httpx.Response(
                 429,
-                headers={"Retry-After": retry_value},
+                headers={"Retry-After": value},
             )
         return httpx.Response(200)
 
@@ -188,4 +190,6 @@ def test_retry_after_seconds_and_http_date(
         )
 
     assert len(waits) == 1
-    assert waits[0] == pytest.approx(expected, abs=1.1)
+    if retry_value is None:
+        expected = (parsedate_to_datetime(http_date_headers[0]) - datetime.now(UTC)).total_seconds()
+    assert waits[0] == pytest.approx(expected, abs=0.1)
