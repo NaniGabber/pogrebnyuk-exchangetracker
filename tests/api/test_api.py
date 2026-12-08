@@ -1,5 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
+
+from exchangetracker.api.app import create_app
+from exchangetracker.api.deps import get_engine
 
 
 def test_search_returns_empty_list_for_empty_database(client: TestClient) -> None:
@@ -20,6 +25,76 @@ def test_search_item_has_exchange_rate_fields(populated_client: TestClient) -> N
     item = populated_client.get("/search").json()[0]
 
     assert set(item) == {"asset", "asset_type", "rate", "date"}
+
+
+def test_rates_returns_records(populated_client: TestClient) -> None:
+    response = populated_client.get("/rates", params={"asset": "USD"})
+
+    assert response.status_code == 200
+    assert [row["rate"] for row in response.json()] == [40.0, 42.0]
+
+
+def test_get_rate_returns_matching_record(populated_client: TestClient) -> None:
+    response = populated_client.get("/rates/USD/currency/2026-10-02")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "asset": "USD",
+        "asset_type": "currency",
+        "rate": 42.0,
+        "date": "2026-10-02",
+    }
+
+
+def test_get_unknown_rate_returns_404(client: TestClient) -> None:
+    response = client.get("/rates/USD/currency/2026-10-02")
+
+    assert response.status_code == 404
+
+
+def test_get_rate_with_invalid_date_returns_422(client: TestClient) -> None:
+    response = client.get("/rates/USD/currency/not-a-date")
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["path", "date"]
+
+
+def test_stats_returns_zeroes_for_empty_database(client: TestClient) -> None:
+    response = client.get("/stats")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "count": 0,
+        "average_rate": 0.0,
+        "top_assets": [],
+    }
+
+
+def test_stats_summarizes_saved_rates(populated_client: TestClient) -> None:
+    response = populated_client.get("/stats")
+    stats = response.json()
+
+    assert stats["count"] == 4
+    assert stats["average_rate"] == 531.75
+    assert stats["top_assets"][0] == {"asset": "USD", "count": 2}
+
+
+def test_stats_respects_top_assets_limit(populated_client: TestClient) -> None:
+    response = populated_client.get("/stats", params={"top_assets_limit": 1})
+
+    assert len(response.json()["top_assets"]) == 1
+    assert response.json()["top_assets"][0] == {"asset": "USD", "count": 2}
+
+
+@pytest.mark.parametrize("top_assets_limit", ["0", "101", "invalid"])
+def test_stats_rejects_invalid_top_assets_limit(
+    client: TestClient,
+    top_assets_limit: str,
+) -> None:
+    response = client.get("/stats", params={"top_assets_limit": top_assets_limit})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["query", "top_assets_limit"]
 
 
 def test_search_filters_by_asset(populated_client: TestClient) -> None:
@@ -275,6 +350,8 @@ def test_openapi_contract_is_available(client: TestClient) -> None:
     assert response.status_code == 200
     assert "/search" in response.json()["paths"]
     assert "/rates" in response.json()["paths"]
+    assert "/rates/{asset}/{asset_type}/{date}" in response.json()["paths"]
+    assert "/stats" in response.json()["paths"]
 
 
 def test_swagger_docs_are_available(client: TestClient) -> None:
@@ -282,6 +359,19 @@ def test_swagger_docs_are_available(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "swagger-ui" in response.text.lower()
+
+
+def test_storage_failure_returns_503() -> None:
+    def unavailable_engine() -> Engine:
+        raise SQLAlchemyError("database unavailable")
+
+    app = create_app()
+    app.dependency_overrides[get_engine] = unavailable_engine
+    with TestClient(app) as client:
+        response = client.get("/rates")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Storage is unavailable."}
 
 
 def test_data_survives_between_requests(real_client: TestClient) -> None:

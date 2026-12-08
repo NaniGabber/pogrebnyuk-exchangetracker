@@ -36,3 +36,14 @@ class ExchangeRateOut(BaseModel):
         record: ExchangeRate,
     ) -> "ExchangeRateOut":
         return cls.model_validate(record)
+
+
+class AssetCountOut(BaseModel):
+    asset: str
+    count: int
+
+
+class ExchangeRateStatsOut(BaseModel):
+    count: int
+    average_rate: float
+    top_assets: list[AssetCountOut]

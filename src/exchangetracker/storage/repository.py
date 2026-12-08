@@ -48,6 +48,21 @@ class SqlExchangeRateRepository:
             or 0
         )
 
+    def get(
+        self,
+        asset: str,
+        asset_type: str,
+        date: str,
+    ) -> ExchangeRate | None:
+        row = self._session.scalar(
+            select(ExchangeRateORM).where(
+                ExchangeRateORM.asset == asset,
+                ExchangeRateORM.asset_type == asset_type,
+                ExchangeRateORM.date == date,
+            )
+        )
+        return _to_domain(row) if row is not None else None
+
     def _flush(
         self,
         batch: list[dict[str, object]],
@@ -86,7 +101,7 @@ class SqlExchangeRateRepository:
                 func.count().label("total"),
             )
             .group_by(ExchangeRateORM.asset)
-            .order_by(func.count().desc())
+            .order_by(func.count().desc(), ExchangeRateORM.asset.asc())
             .limit(limit)
         ).all()
 
