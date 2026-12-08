@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from ..domain.models import ExchangeRate
 from .mappers import _to_domain, _to_row
@@ -99,3 +100,41 @@ class SqlExchangeRateRepository:
         )
 
         return float(value or 0.0)
+
+    def _filters(
+        self,
+        asset: str | None,
+        asset_type: str | None,
+        min_rate: float | None,
+    ) -> list[ColumnElement[bool]]:
+        """Return exchange-rate filters shared by repository queries."""
+        conditions: list[ColumnElement[bool]] = []
+        if asset is not None:
+            conditions.append(ExchangeRateORM.asset == asset)
+        if asset_type is not None:
+            conditions.append(ExchangeRateORM.asset_type == asset_type)
+        if min_rate is not None:
+            conditions.append(ExchangeRateORM.rate >= min_rate)
+        return conditions
+
+    def search(
+        self,
+        asset: str | None = None,
+        asset_type: str | None = None,
+        min_rate: float | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[ExchangeRate]:
+        statement = select(ExchangeRateORM)
+        for condition in self._filters(asset, asset_type, min_rate):
+            statement = statement.where(condition)
+        rows = self._session.scalars(
+            statement.order_by(
+                ExchangeRateORM.asset,
+                ExchangeRateORM.asset_type,
+                ExchangeRateORM.date,
+            )
+            .limit(limit)
+            .offset(offset)
+        ).all()
+        return [_to_domain(row) for row in rows]
