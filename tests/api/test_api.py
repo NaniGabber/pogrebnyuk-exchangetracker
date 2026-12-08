@@ -100,6 +100,20 @@ def test_page_after_last_result_is_empty(populated_client: TestClient) -> None:
     assert response.json() == []
 
 
+def test_limit_and_offset_control_the_results_window(
+    populated_client: TestClient,
+) -> None:
+    response = populated_client.get(
+        "/search",
+        params={"limit": 2, "offset": 2},
+    )
+
+    assert [(row["asset"], row["date"]) for row in response.json()] == [
+        ("USD", "2026-10-02"),
+        ("XAU", "2026-10-01"),
+    ]
+
+
 @pytest.mark.parametrize(
     ("params", "expected_loc"),
     [
@@ -110,6 +124,11 @@ def test_page_after_last_result_is_empty(populated_client: TestClient) -> None:
         ({"per_page": "invalid"}, ["query", "per_page"]),
         ({"min_rate": "-1"}, ["query", "min_rate"]),
         ({"min_rate": "invalid"}, ["query", "min_rate"]),
+        ({"limit": "0"}, ["query", "limit"]),
+        ({"limit": "1001"}, ["query", "limit"]),
+        ({"limit": "invalid"}, ["query", "limit"]),
+        ({"offset": "-1"}, ["query", "offset"]),
+        ({"offset": "invalid"}, ["query", "offset"]),
     ],
 )
 def test_invalid_search_parameters_return_422_with_location(

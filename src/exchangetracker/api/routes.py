@@ -51,14 +51,24 @@ def search_rates(
     asset: str | None = None,
     asset_type: str | None = None,
     min_rate: float | None = Query(default=None, ge=0),
-    page: int = Query(default=1, ge=1),
-    per_page: int = Query(default=100, ge=1, le=1000),
+    limit: int | None = Query(default=None, ge=1, le=1000),
+    offset: int | None = Query(default=None, ge=0),
+    page: int | None = Query(default=None, ge=1),
+    per_page: int | None = Query(default=None, ge=1, le=1000),
 ) -> list[ExchangeRateOut]:
+    page_limit = limit if limit is not None else (per_page or 100)
+    if offset is not None:
+        page_offset = offset
+    elif page is not None and limit is None:
+        page_offset = (page - 1) * page_limit
+    else:
+        page_offset = 0
+
     rates = repository.search(
         asset=asset,
         asset_type=asset_type,
         min_rate=min_rate,
-        limit=per_page,
-        offset=(page - 1) * per_page,
+        limit=page_limit,
+        offset=page_offset,
     )
     return [ExchangeRateOut.of(rate) for rate in rates]
