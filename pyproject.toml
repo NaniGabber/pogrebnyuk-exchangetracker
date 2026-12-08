@@ -9,7 +9,9 @@ dependencies = [
     "tabulate==0.10.0",
     "logger==1.4",
     "psycopg[binary]",
-    "httpx"
+    "httpx",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
 ]
 
 [project.optional-dependencies]
