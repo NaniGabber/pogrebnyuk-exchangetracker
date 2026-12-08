@@ -200,6 +200,36 @@ def test_top_assets(
     ]
 
 
+def test_search_filters_and_paginates_exchange_rates(
+    session: Session,
+) -> None:
+    repo = SqlExchangeRateRepository(session)
+    repo.add_many(
+        [
+            make_rate("USD", day=2, rate=41.0),
+            make_rate("EUR", day=1, rate=42.0),
+            make_rate("USD", day=1, rate=39.0),
+            make_rate("XAU", asset_type="metal", rate=None),
+        ]
+    )
+
+    assert repo.search(
+        asset="USD",
+        asset_type="currency",
+        min_rate=40.0,
+    ) == [make_rate("USD", day=2, rate=41.0)]
+
+    assert repo.search(min_rate=40.0) == [
+        make_rate("EUR", rate=42.0),
+        make_rate("USD", day=2, rate=41.0),
+    ]
+
+    assert repo.search(limit=2, offset=1) == [
+        make_rate("USD", day=1, rate=39.0),
+        make_rate("USD", day=2, rate=41.0),
+    ]
+
+
 def test_failed_transaction_rolls_back(
     session: Session,
 ) -> None:

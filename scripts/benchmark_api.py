@@ -131,7 +131,7 @@ def _connection_experiment(base_url: str, reuse_client: bool) -> tuple[int, floa
             f"очікували 200 і {expected_connections}"
         )
     label = "один клієнт" if reuse_client else "новий клієнт на запит"
-    print(f"{label}: запитів={requests}, зʼєднань={connections}, " f"час={elapsed:.2f} с")
+    print(f"{label}: запитів={requests}, зʼєднань={connections}, час={elapsed:.2f} с")
     return connections, elapsed
 
 
